@@ -1,0 +1,64 @@
+[
+  {
+    "id": "RB-DB-014",
+    "title": "Database connection-pool exhaustion / acquisition timeouts",
+    "services": ["payments-api", "orders-api"],
+    "steps": [
+      "Capture pool metrics before changing anything: active/max connections, waiting threads, PgBouncer cl_active / cl_waiting / server_idle.",
+      "Compare HikariCP maxLifetime and idleTimeout against PgBouncer server_idle_timeout; maxLifetime must be shorter.",
+      "Check whether a deploy/config rollout could have leaked connections or reverted pool settings.",
+      "Apply the aligned pool config, restart the affected pods, and clear stale PgBouncer server connections.",
+      "Verify 5xx under 1% and p99 latency back to baseline for 10 minutes."
+    ]
+  },
+  {
+    "id": "RB-DB-022",
+    "title": "Slow-query latency investigation",
+    "services": ["orders-api"],
+    "steps": [
+      "Confirm pool metrics are healthy before assuming connection exhaustion.",
+      "Identify the slowest endpoint and query from logs / slow query log.",
+      "Check EXPLAIN plan for sequential scans; add a concurrent composite index if needed."
+    ]
+  },
+  {
+    "id": "RB-EDGE-003",
+    "title": "Ingress / edge 502 rollback",
+    "services": ["checkout-web"],
+    "steps": [
+      "Confirm backend pods are healthy and check ingress-nginx error logs.",
+      "Diff recent ConfigMap changes (timeouts, body size, upstream settings).",
+      "Revert the offending ConfigMap and reload ingress-nginx."
+    ]
+  },
+  {
+    "id": "RB-MSG-011",
+    "title": "Notification queue backlog",
+    "services": ["notifications-worker"],
+    "steps": [
+      "Check worker logs for provider auth errors (401/403).",
+      "Verify secret expiry in Vault and rotate the provider key if expired.",
+      "Restart workers and watch queue depth drain."
+    ]
+  },
+  {
+    "id": "RB-SRCH-007",
+    "title": "Elasticsearch latency / shard imbalance",
+    "services": ["search-api"],
+    "steps": [
+      "Inspect cluster health, shard distribution and JVM heap per data node.",
+      "Reroute shards across nodes if a recent restart left primaries concentrated.",
+      "Raise JVM heap if sustained utilization is high."
+    ]
+  },
+  {
+    "id": "RB-REDIS-004",
+    "title": "Redis connection-pool exhaustion",
+    "services": ["auth-api"],
+    "steps": [
+      "Check Redis memory and evictions first to rule out server-side pressure.",
+      "Inspect client pool active vs max connections and request spikes.",
+      "Increase pool size and add jitter/backoff to synchronized client traffic."
+    ]
+  }
+]

@@ -1,0 +1,159 @@
+[
+  {
+    "id": "INC-2041",
+    "date": "2026-10-08",
+    "service": "payments-api",
+    "severity": "SEV-2",
+    "title": "payments-api 5xx spike — HikariCP connections expiring behind PgBouncer",
+    "symptoms": "5xx rate jumped to 13.8% on payments-api with p99 latency over 30s; every failing request logged 'HikariPool-1 - Connection is not available, request timed out after 30000ms'.",
+    "signals": [
+      "ERROR payments-api HikariPool-1 - Connection is not available, request timed out after 30000ms",
+      "WARN PgBouncer: client_login_timeout on payments-db pool",
+      "metrics: db_connections_active 186/200, 5xx_rate 13.8%"
+    ],
+    "root_cause": "HikariCP maxLifetime (30m default) was longer than PgBouncer server_idle_timeout (5m), so the app pool kept handing out connections the pooler had already closed, causing 30s acquisition timeouts.",
+    "resolution": "Set HikariCP maxLifetime=4m and idleTimeout=2m on payments-api, restarted pods, and cleared idle connections in PgBouncer for payments-db.",
+    "what_worked": "Aligning HikariCP maxLifetime=4m below PgBouncer server_idle_timeout=5m, then restarting payments-api pods and clearing PgBouncer idle server connections; 5xx dropped below 0.5% within 6 minutes.",
+    "what_did_not_work": "First suspected a slow query on payment_intents and added an index — no improvement. App-code review also found nothing wrong; the dead end cost ~25 minutes.",
+    "runbook": "RB-DB-014",
+    "mttr_mins": 48,
+    "tags": ["connection-pool", "hikaricp", "pgbouncer", "5xx"]
+  },
+  {
+    "id": "INC-2049",
+    "date": "2026-10-16",
+    "service": "payments-api",
+    "severity": "SEV-2",
+    "title": "payments-api connection leak in retry loop after deploy 2.3.1",
+    "symptoms": "p99 latency climbed to 12s and payments-api returned intermittent 500s about 20 minutes after deploy 2.3.1; logs showed 'Connection is not available, request timed out after 30000ms' and pool usage pinned at 100%.",
+    "signals": [
+      "ERROR payments-api HikariPool-1 - Connection is not available, request timed out after 30000ms",
+      "WARN payments-api hikaricp pool active=40 max=40 idle=0 waiting=17",
+      "deploy: payments-api 2.3.1 rolled out 22 minutes before alert"
+    ],
+    "root_cause": "Deploy 2.3.1 added a retry loop that opened a new JDBC connection without releasing it on timeout paths, leaking connections until the HikariCP pool was exhausted.",
+    "resolution": "Rolled payments-api back to 2.3.0 to restore service, then shipped 2.3.2 with try-with-resources around the retry loop.",
+    "what_worked": "Rollback to payments-api 2.3.0 restored 5xx and pool usage in under 4 minutes; 2.3.2 fixed the missing connection release in the retry loop.",
+    "what_did_not_work": "Initially blamed PgBouncer and restarted the pooler — connections refilled and the leak recurred within 10 minutes because the app was leaking them.",
+    "runbook": "RB-DB-014",
+    "mttr_mins": 35,
+    "tags": ["connection-leak", "deploy-regression", "hikaricp", "5xx"]
+  },
+  {
+    "id": "INC-2057",
+    "date": "2026-10-24",
+    "service": "orders-api",
+    "severity": "SEV-3",
+    "title": "orders-api p99 latency — missing composite index on orders table",
+    "symptoms": "orders-api p99 latency rose from 180ms to 6.2s during the morning peak while 5xx stayed under 0.4%; GET /orders?tenant_id=..&status=.. became the slowest endpoint.",
+    "signals": [
+      "WARN orders-api GET /orders?tenant_id=42&status=OPEN took 5840ms",
+      "logs: db_connections_active 62/200 (pool healthy), cpu on orders-db 91%",
+      "slow query log: sequential scan on orders (tenant_id, status) 4.8s"
+    ],
+    "root_cause": "A missing composite index on orders(tenant_id, status, created_at) forced sequential scans on large tenants during peak traffic.",
+    "resolution": "Created index idx_orders_tenant_status_created concurrently on orders-db and verified p99 returned to 170ms.",
+    "what_worked": "Adding the composite index orders(tenant_id, status, created_at) concurrently restarted nothing and cut p99 from 6.2s to 170ms within 15 minutes.",
+    "what_did_not_work": "Suspected connection-pool exhaustion first, but pool metrics were healthy (62/200 active) — the database was simply scanning too many rows.",
+    "runbook": "RB-DB-022",
+    "mttr_mins": 62,
+    "tags": ["slow-query", "index", "latency", "orders-api"]
+  },
+  {
+    "id": "INC-2064",
+    "date": "2026-11-02",
+    "service": "checkout-web",
+    "severity": "SEV-2",
+    "title": "checkout-web 502s after ingress-nginx upstream timeout change",
+    "symptoms": "Users saw 502 Bad Gateway on /checkout for 9 minutes after a platform ingress config rollout; nginx logged upstream prematurely closed connection while checkout-web was healthy.",
+    "signals": [
+      "ERROR ingress-nginx upstream sent no valid HTTP response while reading response header",
+      "config change: ingress-nginx proxy-read-timeout 60s -> 5s applied 6 minutes before alert"
+    ],
+    "root_cause": "An ingress-nginx config rollout dropped proxy-read-timeout to 5s, cutting off checkout-web responses that legitimately take up to 8s.",
+    "resolution": "Rolled back the ingress-nginx ConfigMap to revert proxy-read-timeout to 60s and reloaded the ingress controller.",
+    "what_worked": "Reverting the ingress ConfigMap proxy-read-timeout to 60s and reloading ingress-nginx cleared 502s within 2 minutes.",
+    "what_did_not_work": "Checked checkout-web pods and database first — all healthy, no resource pressure; the issue was at the edge proxy layer.",
+    "runbook": "RB-EDGE-003",
+    "mttr_mins": 22,
+    "tags": ["ingress", "502", "timeout", "config-rollback"]
+  },
+  {
+    "id": "INC-2072",
+    "date": "2026-11-09",
+    "service": "notifications-worker",
+    "severity": "SEV-3",
+    "title": "notifications-worker email backlog — expired SendGrid API key",
+    "symptoms": "Email delivery queue grew past 42k messages and order-confirmation emails were delayed by 40+ minutes; worker logs showed 401 Unauthorized from the mail provider.",
+    "signals": [
+      "ERROR notifications-worker sendgrid: 401 Unauthorized - API key expired",
+      "metrics: queue_depth 42180 and rising, worker_success_rate 0.0"
+    ],
+    "root_cause": "The SendGrid API key stored in Vault hit its expiry date and was never rotated, so all send attempts failed with 401.",
+    "resolution": "Rotated the SendGrid API key in Vault, updated the secret version referenced by notifications-worker, and restarted the workers.",
+    "what_worked": "Rotating the key in Vault and restarting notifications-worker resumed delivery and drained the 42k queue in 12 minutes.",
+    "what_did_not_work": "Scaling up worker replicas first did nothing because every replica hit the same expired key.",
+    "runbook": "RB-MSG-011",
+    "mttr_mins": 30,
+    "tags": ["queue-backlog", "expired-secret", "email"]
+  },
+  {
+    "id": "INC-2081",
+    "date": "2026-11-16",
+    "service": "search-api",
+    "severity": "SEV-2",
+    "title": "search-api p99 latency — Elasticsearch shard imbalance after node restart",
+    "symptoms": "search-api p99 rose to 4.5s and some queries timed out; Elasticsearch cluster showed yellow status with 6 primary shards concentrated on 1 of 4 data nodes.",
+    "signals": [
+      "WARN search-api elasticsearch query timeout after 3000ms on index products-v4",
+      "cluster: 6 primary shards on data-node-2, JVM heap 89%",
+      "event: data-node-4 restarted for kernel patching 4 hours earlier"
+    ],
+    "root_cause": "Elasticsearch did not rebalance shards after data-node-4 rejoined the cluster, overloading data-node-2 (JVM heap 89%) and slowing queries.",
+    "resolution": "Ran cluster reroute to rebalance shards across data nodes and raised JVM heap from 4g to 6g; p99 returned to 210ms.",
+    "what_worked": "Manual shard reroute to spread primaries across all 4 nodes plus JVM heap 4g -> 6g restored p99 to 210ms.",
+    "what_did_not_work": "Restarting search-api pods had no effect — the bottleneck was the Elasticsearch cluster, not the API tier.",
+    "runbook": "RB-SRCH-007",
+    "mttr_mins": 55,
+    "tags": ["elasticsearch", "shards", "latency", "rebalance"]
+  },
+  {
+    "id": "INC-2090",
+    "date": "2026-11-23",
+    "service": "auth-api",
+    "severity": "SEV-2",
+    "title": "auth-api Redis pool exhausted during token refresh storm",
+    "symptoms": "auth-api /token/refresh returned 503 for 12% of requests; logs showed 'Could not get a resource from the pool' from the Lettuce Redis client and login latency spiked to 9s.",
+    "signals": [
+      "ERROR auth-api io.lettuce.core.RedisException: Could not get a resource from the pool",
+      "metrics: redis_pool_active 64/64, refresh_requests 9x baseline, redis memory used 38%"
+    ],
+    "root_cause": "A mobile client release synchronized token refreshes at the top of the hour, exhausting the Lettuce Redis connection pool (maxTotal=64) in auth-api.",
+    "resolution": "Increased Lettuce pool maxTotal from 64 to 96, enabled adaptive refresh with 0-30s jitter in the client config, and restarted auth-api pods.",
+    "what_worked": "Raising Lettuce maxTotal 64 -> 96 and adding 0-30s refresh jitter cut 503s to zero within 8 minutes.",
+    "what_did_not_work": "Suspected Redis memory pressure or eviction first, but Redis memory was only 38% used — the pool was the constraint, not the server.",
+    "runbook": "RB-REDIS-004",
+    "mttr_mins": 40,
+    "tags": ["redis", "connection-pool", "thundering-herd", "503"]
+  },
+  {
+    "id": "INC-2095",
+    "date": "2026-11-30",
+    "service": "payments-api",
+    "severity": "SEV-1",
+    "title": "payments-api 5xx recurrence — PgBouncer server_idle_timeout reverted by config rollout",
+    "symptoms": "5xx on payments-api hit 21% and logs again showed 'HikariPool-1 - Connection is not available, request timed out after 30000ms' three hours after a platform config rollout.",
+    "signals": [
+      "ERROR payments-api HikariPool-1 - Connection is not available, request timed out after 30000ms",
+      "WARN PgBouncer: client_login_timeout on payments-db pool",
+      "config change: PgBouncer server_idle_timeout reset to 600s by infra rollout at 09:15"
+    ],
+    "root_cause": "An infra config rollout reverted PgBouncer server_idle_timeout on payments-db from 300s back to 600s, recreating the stale-connection mismatch with HikariCP maxLifetime=4m remembered from INC-2041.",
+    "resolution": "Restored PgBouncer server_idle_timeout=300s on payments-db and restarted payments-api; remembered the INC-2041 playbook so no diagnostics were wasted on app code.",
+    "what_worked": "Recognizing the log signature from INC-2041, checking PgBouncer config first, restoring server_idle_timeout=300s and restarting payments-api fixed it in 18 minutes.",
+    "what_did_not_work": "Did not need to re-investigate slow queries or app code this time thanks to the INC-2041 lesson; the earlier dead end was avoided.",
+    "runbook": "RB-DB-014",
+    "mttr_mins": 18,
+    "tags": ["connection-pool", "pgbouncer", "recurrence", "config-drift", "5xx"]
+  }
+]

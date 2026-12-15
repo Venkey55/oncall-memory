@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>On-Call Memory — Incident response that learns</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">OC</div>
+        <div>
+          <h1>On-Call Memory</h1>
+          <p>Incident response agents that learn with Hindsight</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span id="memory-badge" class="badge">Memory</span>
+        <span id="llm-badge" class="badge">LLM</span>
+        <button id="reset-btn" class="btn ghost" title="Clear incidents, alerts and memory banks">Reset demo</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <aside class="panel alerts-panel">
+        <div class="panel-head">
+          <h2>Demo alerts</h2>
+          <span class="muted small">inject in order</span>
+        </div>
+        <div id="alert-list" class="alert-list"></div>
+        <div class="seed-box">
+          <div class="seed-head">
+            <h3>Memory banks</h3>
+            <span id="memory-count" class="muted small"></span>
+          </div>
+          <div id="bank-stats" class="bank-stats"></div>
+          <button id="seed-btn" class="btn subtle">Preload 8 historical incidents</button>
+          <p class="muted small">Optional: fill Hindsight with an expert backlog before the learning-curve demo.</p>
+        </div>
+      </aside>
+
+      <section class="panel warroom">
+        <div class="panel-head warroom-head">
+          <div class="warroom-title">
+            <h2 id="incident-title">War room</h2>
+            <span id="incident-subtitle" class="muted small">No active incident</span>
+          </div>
+          <span id="incident-status" class="status-chip idle">idle</span>
+        </div>
+        <div id="feed" class="feed"></div>
+        <div id="approval" class="approval hidden">
+          <div class="approval-head">
+            <span class="avatar remediation">R</span>
+            <div>
+              <strong>Human approval required</strong>
+              <p class="muted small">Review the plan, edit the resolution note, then resolve so Scribe writes what was learned into Hindsight.</p>
+            </div>
+          </div>
+          <textarea id="resolution-note" rows="3" placeholder="What actually fixed it?"></textarea>
+          <div class="approval-actions">
+            <button id="resolve-btn" class="btn primary">Approve &amp; resolve</button>
+            <span class="muted small">Triggers the Scribe agent</span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel memory-panel">
+        <div class="panel-head">
+          <h2>Memory inspector</h2>
+          <span id="memory-mode" class="muted small"></span>
+        </div>
+        <div class="mem-section">
+          <h3>Recalled for this incident</h3>
+          <div id="recalled-list" class="mem-list"><p class="empty">No recalls yet.</p></div>
+        </div>
+        <div class="mem-section">
+          <h3>Written after resolution</h3>
+          <div id="written-list" class="mem-list"><p class="empty">Nothing written yet.</p></div>
+        </div>
+        <div class="mem-section">
+          <h3>Stored memories</h3>
+          <div id="ledger-list" class="mem-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

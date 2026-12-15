@@ -1,0 +1,17 @@
+# Copy to agent_config.yaml (gitignored) and fill in credentials from Band Desktop:
+# Agents -> "Connect remote agent" for each name below, then paste the ID + API key.
+triage:
+  agent_id: "<triage-agent-id>"
+  api_key: "<triage-agent-api-key>"
+
+historian:
+  agent_id: "<historian-agent-id>"
+  api_key: "<historian-agent-api-key>"
+
+remediation:
+  agent_id: "<remediation-agent-id>"
+  api_key: "<remediation-agent-api-key>"
+
+scribe:
+  agent_id: "<scribe-agent-id>"
+  api_key: "<scribe-agent-api-key>"

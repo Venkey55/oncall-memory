@@ -1,0 +1,82 @@
+[
+  {
+    "id": "ALERT-001",
+    "service": "payments-api",
+    "title": "payments-api 5xx spike — connection acquisition timeouts",
+    "severity": "SEV-2",
+    "detected_at": "2026-12-15T10:02:00Z",
+    "summary": "payments-api is returning 5xx on 14.2% of requests and p99 latency is 31s. Logs are flooded with HikariPool connection acquisition timeouts and PgBouncer is reporting client_login_timeout on payments-db.",
+    "signals": [
+      "ERROR payments-api [http-nio-8080-exec-7] HikariPool-1 - Connection is not available, request timed out after 30000ms.",
+      "WARN payments-api java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.",
+      "WARN PgBouncer: client_login_timeout on payments-db pool",
+      "INFO deploy: payments-api has no deploy in the last 48h"
+    ],
+    "metrics": {
+      "5xx_rate": "14.2% (baseline 0.3%)",
+      "p99_latency": "31.4s",
+      "db_connections_active": "184/200",
+      "error_budget_burn": "12x"
+    },
+    "runbook": "RB-DB-014",
+    "demo_stage": "1 · Cold start",
+    "demo_hint": "Memory is empty. Watch the agent fall back to a generic, low-confidence checklist.",
+    "suggested_resolution": "Restarted payments-api pods and cleared idle connections in PgBouncer for payments-db. Set HikariCP maxLifetime=4m and idleTimeout=2m (below PgBouncer server_idle_timeout=5m), rolled it out, and confirmed 5xx back under 0.5%.",
+    "probable_root_cause": "HikariCP maxLifetime was longer than PgBouncer server_idle_timeout on payments-db, so payments-api kept checking out stale pooled connections and hit 30s acquisition timeouts.",
+    "dead_ends": "Initial suspicion fell on slow payment queries; adding an index had no effect. Pool metrics and PgBouncer idle-connection counts pointed to stale connections instead.",
+    "prevention": "Alert when HikariCP active connections exceed 80% and when 5xx exceeds 2% for 2 minutes; enforce HikariCP maxLifetime=4m below PgBouncer server_idle_timeout=5m."
+  },
+  {
+    "id": "ALERT-002",
+    "service": "payments-api",
+    "title": "payments-api p99 latency and intermittent 5xx — HikariPool acquisition timeouts again",
+    "severity": "SEV-2",
+    "detected_at": "2026-12-15T10:35:00Z",
+    "summary": "Six days later payments-api shows p99 latency of 8.7s with intermittent 5xx (~6%). Logs again contain 'HikariPool-1 - Connection is not available, request timed out after 30000ms' and PgBouncer client_login_timeout.",
+    "signals": [
+      "ERROR payments-api [http-nio-8080-exec-3] HikariPool-1 - Connection is not available, request timed out after 30000ms.",
+      "WARN PgBouncer: client_login_timeout on payments-db pool",
+      "INFO deploy: config rollout to payments-api applied 3h ago (2 of 5 pods verified)"
+    ],
+    "metrics": {
+      "5xx_rate": "6.1% (baseline 0.3%)",
+      "p99_latency": "8.7s",
+      "db_connections_active": "171/200",
+      "error_budget_burn": "5x"
+    },
+    "runbook": "RB-DB-014",
+    "demo_stage": "2 · Same service — recall",
+    "demo_hint": "Hindsight now holds the lesson from ALERT-001. Watch the agent recall the root cause, fix and dead end.",
+    "suggested_resolution": "Two of five payments-api pods still had the old HikariCP maxLifetime after the config rollout. Rolled out maxLifetime=4m to every pod, restarted them, and drained stale PgBouncer server connections; p99 returned to 120ms.",
+    "probable_root_cause": "The config rollout only updated 2 of 5 payments-api pods, leaving 3 pods with the old HikariCP maxLifetime and stale connections behind PgBouncer.",
+    "dead_ends": "Do not chase application-code regressions or slow-query theories first — the same log signature was already traced to stale pooled connections in the prior incident.",
+    "prevention": "Add a deployment/config-drift check that verifies HikariCP maxLifetime on every pod after rollouts before marking the rollout complete."
+  },
+  {
+    "id": "ALERT-003",
+    "service": "orders-api",
+    "title": "orders-api 5xx spike — pool acquisition timeouts after release 4.8.0",
+    "severity": "SEV-2",
+    "detected_at": "2026-12-15T11:10:00Z",
+    "summary": "orders-api is returning 5xx on 11.4% of requests after release 4.8.0. Logs show 'HikariPool-1 - Connection is not available, request timed out after 30000ms' and PgBouncer reports client_login_timeout on orders-db.",
+    "signals": [
+      "ERROR orders-api [http-nio-8080-exec-9] HikariPool-1 - Connection is not available, request timed out after 30000ms.",
+      "WARN orders-api java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.",
+      "WARN PgBouncer: client_login_timeout on orders-db pool",
+      "INFO deploy: orders-api 4.8.0 (config change only) applied 4h ago"
+    ],
+    "metrics": {
+      "5xx_rate": "11.4% (baseline 0.4%)",
+      "p99_latency": "29.8s",
+      "db_connections_active": "176/200",
+      "error_budget_burn": "9x"
+    },
+    "runbook": "RB-DB-014",
+    "demo_stage": "3 · Different service — cross-service recall",
+    "demo_hint": "orders-api has no incidents of its own. Watch Hindsight recall the payments-api lesson across services.",
+    "suggested_resolution": "Found stale connections on the orders-db PgBouncer pool after release 4.8.0. Restarted orders-api pods, aligned HikariCP maxLifetime=4m with PgBouncer server_idle_timeout=5m, and confirmed 5xx back under 0.5%.",
+    "probable_root_cause": "Release 4.8.0 on orders-api changed pool settings so HikariCP maxLifetime exceeded PgBouncer server_idle_timeout on orders-db, reproducing the stale-connection acquisition timeout pattern.",
+    "dead_ends": "Do not start with slow-query or application-code theories — the payments-api precedent showed pool metrics and PgBouncer idle connections are the fastest path.",
+    "prevention": "Roll out the pool-config standard (HikariCP maxLifetime=4m < PgBouncer server_idle_timeout=5m) to orders-api and add a PgBouncer idle-connection alert to the orders-db dashboard."
+  }
+]

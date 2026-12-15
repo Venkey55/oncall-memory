@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+agent_config.yaml
+.local_memory/
+.DS_Store
