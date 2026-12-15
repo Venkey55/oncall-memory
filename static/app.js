@@ -45,6 +45,53 @@ function incidentIdOfMemory(m) {
 
 /* ----------------------------- state ----------------------------- */
 
+const PIPELINE_ORDER = ["triage", "historian", "remediation", "scribe"];
+
+function updateKpis() {
+  const alerts = (serverState && serverState.alerts) || [];
+  const ledger = (serverState && serverState.ledger) || [];
+  const counts = (serverState && serverState.bank_counts) || {};
+  const queued = alerts.filter((a) => (a.status || "queued") === "queued").length;
+  const awaiting = alerts.filter((a) => a.status === "awaiting_approval").length;
+  const resolved = alerts.filter((a) => a.status === "resolved").length;
+  const activeBanks = Object.values(counts).filter((n) => Number(n) > 0).length;
+  const set = (sel, val) => { const el = $(sel); if (el) el.textContent = val; };
+  set("#kpi-queued", queued);
+  set("#kpi-queued-sub", `of ${alerts.length} alerts`);
+  set("#kpi-awaiting", awaiting);
+  set("#kpi-awaiting-sub", awaiting ? "needs human review" : "none pending");
+  set("#kpi-resolved", resolved);
+  set("#kpi-resolved-sub", resolved ? "postmortems retained" : "none yet");
+  set("#kpi-memories", ledger.length);
+  set("#kpi-memories-sub", ledger.length ? `across ${activeBanks} bank${activeBanks === 1 ? "" : "s"}` : "memory empty");
+}
+
+function resetPipeline() {
+  document.querySelectorAll("#pipeline .pipe-step").forEach((el) => el.classList.remove("active", "done"));
+}
+
+function setPipelineStep(agent, state) {
+  const idx = PIPELINE_ORDER.indexOf(agent);
+  if (idx < 0) return;
+  document.querySelectorAll("#pipeline .pipe-step").forEach((el) => {
+    const stepIdx = PIPELINE_ORDER.indexOf(el.dataset.step);
+    if (state === "active") {
+      el.classList.toggle("active", stepIdx === idx);
+      el.classList.toggle("done", stepIdx < idx);
+    } else {
+      el.classList.remove("active");
+      el.classList.toggle("done", stepIdx <= idx);
+    }
+  });
+}
+
+function completePipeline() {
+  document.querySelectorAll("#pipeline .pipe-step").forEach((el) => {
+    el.classList.remove("active");
+    el.classList.add("done");
+  });
+}
+
 async function fetchState() {
   const resp = await fetch("/api/state");
   if (!resp.ok) throw new Error(`state request failed (${resp.status})`);
@@ -107,6 +154,9 @@ function renderAlerts() {
       <div class="alert-foot">${statusHtml}${btnHtml}</div>
     </div>`;
   }).join("");
+  const countEl = $("#alert-count");
+  if (countEl) countEl.textContent = `${(serverState.alerts || []).length} alerts`;
+  updateKpis();
 }
 
 function renderBankStats() {
@@ -118,6 +168,7 @@ function renderBankStats() {
   ).join("");
   const total = ((serverState && serverState.ledger) || []).length;
   $("#memory-count").textContent = total ? `${total} memor${total === 1 ? "y" : "ies"}` : "empty";
+  updateKpis();
 }
 
 function memoryCardHtml(mem, opts = {}) {
@@ -191,20 +242,22 @@ function addWritten(entry) {
 
 function emptyStateHtml() {
   return `<div class="empty-state">
-    <div class="empty-kicker">WAR ROOM</div>
+    <div class="empty-kicker">INCIDENT WORKSPACE</div>
     <h3>Start with ALERT-001</h3>
     <p>Four agents handle one realistic incident. With an empty memory bank the response is generic — every resolved incident writes a lesson into Hindsight so the next alert is faster and smarter.</p>
     <div class="empty-steps">
-      <div class="empty-step"><span class="avatar triage">T</span><div><b>Triage</b> classifies impact and severity</div></div>
-      <div class="empty-step"><span class="avatar historian">H</span><div><b>Historian</b> recalls past incidents, fixes and dead ends from Hindsight</div></div>
-      <div class="empty-step"><span class="avatar remediation">R</span><div><b>Remediation</b> proposes a fix plan and waits for human approval</div></div>
-      <div class="empty-step"><span class="avatar scribe">S</span><div><b>Scribe</b> writes the postmortem back into memory for the next on-call</div></div>
+      <div class="empty-step"><span class="avatar triage">T</span><div><b>Triage</b><span>Classifies impact, severity and blast radius</span></div></div>
+      <div class="empty-step"><span class="avatar historian">H</span><div><b>Historian</b><span>Recalls past incidents, fixes and dead ends from Hindsight</span></div></div>
+      <div class="empty-step"><span class="avatar remediation">R</span><div><b>Remediation</b><span>Proposes a fix plan and waits for human approval</span></div></div>
+      <div class="empty-step"><span class="avatar scribe">S</span><div><b>Scribe</b><span>Writes the postmortem back into memory for the next on-call</span></div></div>
     </div>
+    <button class="btn primary empty-cta" data-empty-start="ALERT-001">Investigate ALERT-001 →</button>
   </div>`;
 }
 
 function resetFeed(showEmpty) {
   pendingThinking = {};
+  resetPipeline();
   feedEl().innerHTML = showEmpty ? emptyStateHtml() : "";
 }
 
@@ -320,9 +373,11 @@ function handleStreamEvent(evt) {
     }
     case "agent_start":
       showThinking(evt.agent);
+      setPipelineStep(evt.agent, "active");
       break;
     case "agent_message": {
       addMessageCard(evt.agent, evt.content, evt.data || {}, evt.ts);
+      setPipelineStep(evt.agent, "done");
       if (evt.agent === "historian") {
         const d = evt.data || {};
         setRecalled(d.memories || [], d.citations || [], d.queries || []);
@@ -344,10 +399,12 @@ function handleStreamEvent(evt) {
       clearThinking();
       hideApproval();
       setStatus("resolved");
+      completePipeline();
       addFeedNote(`Incident ${evt.incident.id} resolved — learned facts written to Hindsight.`);
       break;
     case "error":
       clearThinking();
+      resetPipeline();
       addFeedNote(evt.message || "Unknown error", true);
       break;
     default:
@@ -455,11 +512,13 @@ function renderIncidentFromState(incident) {
   addFeedNote(`Incident ${incident.id} opened for ${incident.service} · ${incident.severity}`);
   (incident.messages || []).forEach((m) => {
     addMessageCard(m.agent, m.content, m.data || {}, m.ts);
+    setPipelineStep(m.agent, "done");
     if (m.agent === "historian") {
       const d = m.data || {};
       setRecalled(d.memories || [], d.citations || [], d.queries || []);
     }
   });
+  if (incident.status === "resolved") completePipeline();
   currentWritten = (incident.memory_written || []).slice().reverse();
   renderWritten();
   if (incident.status === "awaiting_approval") {
@@ -531,6 +590,11 @@ async function init() {
   $("#reset-btn").addEventListener("click", resetDemo);
   $("#seed-btn").addEventListener("click", preloadHistory);
   $("#resolve-btn").addEventListener("click", resolveCurrent);
+  feedEl().addEventListener("click", (evt) => {
+    const btn = evt.target.closest("[data-empty-start]");
+    if (!btn || busy) return;
+    startInvestigate(btn.dataset.emptyStart);
+  });
   $("#alert-list").addEventListener("click", (evt) => {
     const btn = evt.target.closest("button[data-action]");
     if (!btn || busy) return;

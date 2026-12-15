@@ -3,31 +3,89 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>On-Call Memory — Incident response that learns</title>
+  <title>On-Call Memory — Incident Response Console</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="logo">OC</div>
-        <div>
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h4l2.5-7 5 14 2.5-7H22" />
+          </svg>
+        </div>
+        <div class="brand-text">
           <h1>On-Call Memory</h1>
-          <p>Incident response agents that learn with Hindsight</p>
+          <p>Incident response console · learns with Hindsight</p>
         </div>
       </div>
-      <div class="badges">
+      <div class="topbar-right">
         <span id="memory-badge" class="badge">Memory</span>
         <span id="llm-badge" class="badge">LLM</span>
-        <button id="reset-btn" class="btn ghost" title="Clear incidents, alerts and memory banks">Reset demo</button>
+        <button id="reset-btn" class="btn ghost" title="Clear incidents, alerts and memory banks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" />
+          </svg>
+          Reset demo
+        </button>
       </div>
     </header>
+
+    <section class="kpi-row" aria-label="Overview">
+      <div class="kpi-card kpi-cyan">
+        <div class="kpi-head">
+          <span class="kpi-label">Alerts queued</span>
+          <span class="kpi-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpi-queued">0</div>
+        <div class="kpi-sub" id="kpi-queued-sub">of 0 alerts</div>
+      </div>
+
+      <div class="kpi-card kpi-amber">
+        <div class="kpi-head">
+          <span class="kpi-label">Awaiting approval</span>
+          <span class="kpi-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpi-awaiting">0</div>
+        <div class="kpi-sub" id="kpi-awaiting-sub">none pending</div>
+      </div>
+
+      <div class="kpi-card kpi-green">
+        <div class="kpi-head">
+          <span class="kpi-label">Resolved</span>
+          <span class="kpi-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpi-resolved">0</div>
+        <div class="kpi-sub" id="kpi-resolved-sub">none yet</div>
+      </div>
+
+      <div class="kpi-card kpi-violet">
+        <div class="kpi-head">
+          <span class="kpi-label">Memories stored</span>
+          <span class="kpi-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></svg>
+          </span>
+        </div>
+        <div class="kpi-value" id="kpi-memories">0</div>
+        <div class="kpi-sub" id="kpi-memories-sub">memory empty</div>
+      </div>
+    </section>
 
     <main class="grid">
       <aside class="panel alerts-panel">
         <div class="panel-head">
-          <h2>Demo alerts</h2>
-          <span class="muted small">inject in order</span>
+          <div>
+            <h2>Alert queue</h2>
+            <p class="panel-sub">Inject in order to see the learning curve</p>
+          </div>
+          <span class="count-pill" id="alert-count">0 alerts</span>
         </div>
         <div id="alert-list" class="alert-list"></div>
         <div class="seed-box">
@@ -36,7 +94,7 @@
             <span id="memory-count" class="muted small"></span>
           </div>
           <div id="bank-stats" class="bank-stats"></div>
-          <button id="seed-btn" class="btn subtle">Preload 8 historical incidents</button>
+          <button id="seed-btn" class="btn subtle btn-block">Preload 8 historical incidents</button>
           <p class="muted small">Optional: fill Hindsight with an expert backlog before the learning-curve demo.</p>
         </div>
       </aside>
@@ -44,12 +102,22 @@
       <section class="panel warroom">
         <div class="panel-head warroom-head">
           <div class="warroom-title">
+            <span class="eyebrow">Incident workspace</span>
             <h2 id="incident-title">War room</h2>
             <span id="incident-subtitle" class="muted small">No active incident</span>
           </div>
           <span id="incident-status" class="status-chip idle">idle</span>
         </div>
+
+        <div id="pipeline" class="pipeline" aria-label="Agent pipeline">
+          <div class="pipe-step" data-step="triage"><span class="pipe-dot">1</span><span class="pipe-label">Triage</span></div>
+          <div class="pipe-step" data-step="historian"><span class="pipe-dot">2</span><span class="pipe-label">Historian</span></div>
+          <div class="pipe-step" data-step="remediation"><span class="pipe-dot">3</span><span class="pipe-label">Remediation</span></div>
+          <div class="pipe-step" data-step="scribe"><span class="pipe-dot">4</span><span class="pipe-label">Scribe</span></div>
+        </div>
+
         <div id="feed" class="feed"></div>
+
         <div id="approval" class="approval hidden">
           <div class="approval-head">
             <span class="avatar remediation">R</span>
@@ -68,8 +136,11 @@
 
       <aside class="panel memory-panel">
         <div class="panel-head">
-          <h2>Memory inspector</h2>
-          <span id="memory-mode" class="muted small"></span>
+          <div>
+            <h2>Memory inspector</h2>
+            <p class="panel-sub">Hindsight recall &amp; retain trace</p>
+          </div>
+          <span id="memory-mode" class="mode-pill"></span>
         </div>
         <div class="mem-section">
           <h3>Recalled for this incident</h3>
