@@ -5,3 +5,4 @@ __pycache__/
 agent_config.yaml
 .local_memory/
 .DS_Store
+demo/
