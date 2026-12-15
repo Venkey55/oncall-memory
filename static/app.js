@@ -64,6 +64,13 @@ function updateKpis() {
   set("#kpi-resolved-sub", resolved ? "postmortems retained" : "none yet");
   set("#kpi-memories", ledger.length);
   set("#kpi-memories-sub", ledger.length ? `across ${activeBanks} bank${activeBanks === 1 ? "" : "s"}` : "memory empty");
+  const pct = (n, d) => Math.max(0, Math.min(100, d ? Math.round((n / d) * 100) : 0));
+  const setBar = (sel, value) => { const el = $(sel); if (el) el.style.width = `${value}%`; };
+  const bankTotal = Math.max(1, Object.keys(counts).length);
+  setBar("#bar-queued", pct(queued, alerts.length));
+  setBar("#bar-awaiting", awaiting ? 100 : 0);
+  setBar("#bar-resolved", pct(resolved, alerts.length));
+  setBar("#bar-memories", pct(activeBanks, bankTotal));
 }
 
 function resetPipeline() {
@@ -242,6 +249,9 @@ function addWritten(entry) {
 
 function emptyStateHtml() {
   return `<div class="empty-state">
+    <div class="empty-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-7 5 14 2.5-7H22" /></svg>
+    </div>
     <div class="empty-kicker">INCIDENT WORKSPACE</div>
     <h3>Start with ALERT-001</h3>
     <p>Four agents handle one realistic incident. With an empty memory bank the response is generic — every resolved incident writes a lesson into Hindsight so the next alert is faster and smarter.</p>
@@ -584,12 +594,32 @@ async function preloadHistory() {
   btn.disabled = false;
 }
 
+function initNav() {
+  const targets = { overview: ".kpi-row", workspace: ".warroom", memory: ".memory-panel" };
+  const buttons = document.querySelectorAll(".nav-item[data-nav]");
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      buttons.forEach((b) => b.classList.toggle("active", b === btn));
+      const target = $(targets[btn.dataset.nav] || "");
+      if (!target) return;
+      if (window.matchMedia("(max-width: 1120px)").matches) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      target.classList.remove("spotlight");
+      void target.offsetWidth;
+      target.classList.add("spotlight");
+      setTimeout(() => target.classList.remove("spotlight"), 1600);
+    });
+  });
+}
+
 /* ------------------------------ init ------------------------------ */
 
 async function init() {
   $("#reset-btn").addEventListener("click", resetDemo);
   $("#seed-btn").addEventListener("click", preloadHistory);
   $("#resolve-btn").addEventListener("click", resolveCurrent);
+  initNav();
   feedEl().addEventListener("click", (evt) => {
     const btn = evt.target.closest("[data-empty-start]");
     if (!btn || busy) return;
