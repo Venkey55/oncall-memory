@@ -8,6 +8,7 @@ Both backends expose the same small interface:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -102,13 +103,26 @@ class HindsightBackend:
         )
         self._ensured: set[str] = set()
         self._lock = threading.Lock()
+        # The client's aiohttp session binds to one event loop, while its sync wrappers
+        # create a fresh loop per worker thread and fail across threads. Run every call
+        # on a single dedicated loop instead.
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(target=self._serve_loop, name="hindsight-loop", daemon=True)
+        self._thread.start()
+
+    def _serve_loop(self) -> None:
+        asyncio.set_event_loop(self._loop)
+        self._loop.run_forever()
+
+    def _run(self, coro, timeout: float = 120.0):
+        return asyncio.run_coroutine_threadsafe(coro, self._loop).result(timeout=timeout)
 
     def _ensure_bank(self, bank_id: str) -> None:
         with self._lock:
             if bank_id in self._ensured:
                 return
         try:
-            self._client.create_bank(bank_id=bank_id, name=bank_id, mission=bank_mission(bank_id))
+            self._run(self._client.acreate_bank(bank_id=bank_id, name=bank_id, mission=bank_mission(bank_id)))
         except Exception as exc:  # bank may already exist
             text = str(exc).lower()
             if not any(tok in text for tok in ("exist", "conflict", "409", "already")):
@@ -129,7 +143,7 @@ class HindsightBackend:
         }
         if timestamp:
             kwargs["timestamp"] = timestamp
-        resp = self._client.retain(**kwargs)
+        resp = self._run(self._client.aretain(**kwargs))
         return {
             "success": bool(getattr(resp, "success", True)),
             "items_count": getattr(resp, "items_count", None),
@@ -138,7 +152,7 @@ class HindsightBackend:
 
     def recall(self, bank_id: str, query: str, limit: int = 4) -> list[dict]:
         self._ensure_bank(bank_id)
-        resp = self._client.recall(bank_id=bank_id, query=query, max_tokens=max(1200, limit * 900))
+        resp = self._run(self._client.arecall(bank_id=bank_id, query=query, max_tokens=max(1200, limit * 900)))
         hits: list[dict] = []
         for item in getattr(resp, "results", None) or []:
             hits.append({
@@ -157,7 +171,7 @@ class HindsightBackend:
 
     def reflect(self, bank_id: str, query: str) -> dict:
         self._ensure_bank(bank_id)
-        resp = self._client.reflect(bank_id=bank_id, query=query)
+        resp = self._run(self._client.areflect(bank_id=bank_id, query=query))
         based: list[str] = []
         for item in getattr(resp, "based_on", None) or []:
             based.append(getattr(item, "text", None) or getattr(item, "fact", None) or str(item))
@@ -168,7 +182,7 @@ class HindsightBackend:
             banks = set(self._ensured) | set(bank_ids)
         for bank_id in banks:
             try:
-                self._client.delete_bank(bank_id=bank_id)
+                self._run(self._client.adelete_bank(bank_id=bank_id))
             except Exception as exc:
                 logger.info("delete_bank(%s) skipped: %s", bank_id, exc)
         with self._lock:
