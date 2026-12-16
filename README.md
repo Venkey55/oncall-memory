@@ -6,6 +6,8 @@ When production breaks, on-call engineers waste time re-diagnosing problems the 
 
 HackwithHyderabad 4.0 submission. Built with **Hindsight** (Vectorize memory) + **Band AI desktop** + **Groq** (`openai/gpt-oss-120b`).
 
+**Repo:** https://github.com/Venkey55/oncall-memory · **Demo video:** `[Video URL]`
+
 ---
 
 ## Why memory is the star
@@ -171,10 +173,10 @@ Full writeup with schemas, prompts and edge cases: [`docs/HINDSIGHT_USAGE.md`](d
 - **Learning loop:** Alert 1 (0 memories) → Alert 2 (same-service recall) → Alert 3 (cross-service recall via team bank).
 
 ## Submission checklist (from the problem statement)
-- [x] GitHub repository with clean, documented code (this repo — push to GitHub before submitting)
+- [x] GitHub repository with clean, documented code — https://github.com/Venkey55/oncall-memory
 - [ ] Demo video showing the 3-alert learning curve (script: [`docs/DEMO_VIDEO_SCRIPT.md`](docs/DEMO_VIDEO_SCRIPT.md))
 - [ ] Live project demo to judges
 - [x] Explanation of how Hindsight memory is used (this README + [`docs/HINDSIGHT_USAGE.md`](docs/HINDSIGHT_USAGE.md))
 - [x] Article draft ([`docs/ARTICLE.md`](docs/ARTICLE.md)) and social post drafts ([`docs/SOCIAL_POST.md`](docs/SOCIAL_POST.md)) — fill in author/links and publish
 - [ ] Per-member content deliverables: every member's own Article, Social Media post, and Video per the official Hackathon Content Guide
-- [ ] Band AI desktop used (run `app/band_bridge.py` and show the room)
+- [x] Band AI used — four remote agents (triage, historian, remediation, scribe) run through `app/band_bridge.py` in the shared Band room "On-Call War Room - payments-api 5xx"

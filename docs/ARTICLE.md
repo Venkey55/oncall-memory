@@ -1,7 +1,6 @@
 # Article draft — "Why your on-call engineer shouldn't re-solve last month's outage"
 
-> Author: `[Your Name]` · HackwithHyderabad 4.0 · Project: **On-Call Memory** — incident response agents that learn with Hindsight.
-> Replace bracketed placeholders (links, repo, demo video, author) before publishing.
+> Author: ARUDRA VENKATESWARA RAO · HackwithHyderabad 4.0 · Project: **On-Call Memory** — incident response agents that learn with Hindsight.
 
 ---
 
@@ -51,7 +50,7 @@ The Memory Inspector panel on the right shows every `recall` query, the matched 
 
 ## Try it
 
-- Repo: `[GitHub repo URL]`
+- Repo: https://github.com/Venkey55/oncall-memory
 - Demo video: `[Video URL]`
 - Run locally: `pip install -r requirements.txt`, add `HINDSIGHT_API_KEY` and `GROQ_API_KEY` to `.env`, then `uvicorn app.main:app --port 8000`.
 

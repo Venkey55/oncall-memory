@@ -16,7 +16,7 @@ In a 3-alert demo you can watch it happen:
 
 Built with Hindsight (Vectorize) for memory, Groq for fast function calling, and Band AI desktop for the shared agent room. Every recall and retain is visible live in the Memory Inspector.
 
-Repo: [GitHub repo URL]
+Repo: https://github.com/Venkey55/oncall-memory
 Demo: [Video URL]
 
 #AIagents #Hindsight #HackwithHyderabad #SRE #DevOps
